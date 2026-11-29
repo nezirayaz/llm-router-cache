@@ -29,3 +29,13 @@ def generate_response(query: str, model_tier: str) -> str:
         contents=query
     )
     return response.text
+
+def get_embedding(text: str) -> list[float]:
+    """
+    Converts a text string into a numerical vector (embedding).
+    """
+    response = client.models.embed_content(
+        model="gemini-embedding-001",
+        contents=text
+    )
+    return response.embeddings[0].values

@@ -1,19 +1,20 @@
 import time
 from router import route_query
 from llm_client import generate_response
-from cache import ExactCache
+from cache import SemanticCache
 
-cache = ExactCache()
+cache = SemanticCache(threshold=0.80)
+
 
 
 def ask(query: str):
     start_time = time.time()
 
-    # 1. Check cache first
+    # 1. Check semantic cache first
     cached_answer = cache.get(query)
     if cached_answer:
         elapsed = time.time() - start_time
-        print(f"[Cache HIT] Returned in {elapsed:.4f}s (0 LLM cost)")
+        print(f"[Cache HIT] Returned in {elapsed:.2f}s (0 LLM generation cost)")
         print(f"[Response]\n{cached_answer}\n" + "-" * 40)
         return
 
@@ -30,5 +31,5 @@ def ask(query: str):
 
 if __name__ == "__main__":
     ask("What is the capital of France?")
-    ask("what is the capital of france?  ")  # Should hit cache!
+    ask("Tell me the capital city of France.")  # Different wording, same meaning!
     ask("Explain the difference between REST and GraphQL in 3 bullet points.")

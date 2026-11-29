@@ -1,4 +1,6 @@
 from typing import Optional
+import numpy as np
+from llm_client import get_embedding
 
 
 class ExactCache:
@@ -14,11 +16,54 @@ class ExactCache:
         return query.strip().lower()
 
     def get(self, query: str) -> Optional[str]:
-        """Returns the cached response if found, otherwise None."""
         key = self._normalize(query)
         return self._store.get(key)
 
     def set(self, query: str, response: str) -> None:
-        """Stores a query-response pair in the cache."""
         key = self._normalize(query)
         self._store[key] = response
+
+
+class SemanticCache:
+    """
+    An in-memory semantic cache using embeddings and cosine similarity.
+    Returns a cached response if a semantically similar query exists above the threshold.
+    """
+
+    def __init__(self, threshold: float = 0.85):
+        self.threshold = threshold
+        # Stores tuples of (embedding_vector, response_text)
+        self._entries: list[tuple[np.ndarray, str]] = []
+
+    def _cosine_similarity(self, vec_a: np.ndarray, vec_b: np.ndarray) -> float:
+        dot_product = np.dot(vec_a, vec_b)
+        norm_a = np.linalg.norm(vec_a)
+        norm_b = np.linalg.norm(vec_b)
+        if norm_a == 0 or norm_b == 0:
+            return 0.0
+        return float(dot_product / (norm_a * norm_b))
+
+    def get(self, query: str) -> Optional[str]:
+        if not self._entries:
+            return None
+
+        query_vec = np.array(get_embedding(query))
+        best_score = -1.0
+        best_response = None
+
+        for cached_vec, response in self._entries:
+            score = self._cosine_similarity(query_vec, cached_vec)
+            if score > best_score:
+                best_score = score
+                best_response = response
+        print(f"[SemanticCache] Best similarity score: {best_score:.4f}")
+
+        if best_score >= self.threshold:
+            print(f"[SemanticCache] Match found! Similarity: {best_score:.2f}")
+            return best_response
+
+        return None
+
+    def set(self, query: str, response: str) -> None:
+        query_vec = np.array(get_embedding(query))
+        self._entries.append((query_vec, response))
