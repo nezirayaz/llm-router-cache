@@ -1,3 +1,4 @@
+import os
 import time
 
 from fastapi import FastAPI
@@ -14,7 +15,12 @@ app = FastAPI(
     version="2.0.0",
 )
 
-cache = RedisSemanticCache(threshold=0.80, ttl_seconds=86400)
+cache = RedisSemanticCache(
+    threshold=0.80,
+    host=os.getenv("REDIS_HOST", "localhost"),
+    port=int(os.getenv("REDIS_PORT", "6379")),
+    ttl_seconds=86400,
+)
 metrics = MetricsTracker()
 
 
