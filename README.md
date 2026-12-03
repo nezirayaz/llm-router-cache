@@ -1,38 +1,57 @@
 # LLM Router & Semantic Cache
 
-A lightweight Python implementation of an **LLM Query Router** and **Semantic Cache** designed to reduce LLM latency and API costs without sacrificing response quality. It exposes the router as a FastAPI service.
+![CI](https://github.com/nezirayaz/llm-router-cache/actions/workflows/ci.yml/badge.svg)
 
-## How It Works
-1. **Semantic Cache:** Converts incoming queries into vector embeddings (`gemini-embedding-001`) and computes cosine similarity against cached queries stored in Redis. If similarity exceeds the threshold (`0.80`), the cached response is returned immediately. Entries expire after 24 hours.
-2. **Rule-Based Router:** On a cache miss, evaluates query length and complexity keywords to route simple queries to a fast/cheap model (`gemini-3.5-flash-lite`) and complex queries to a more capable model (`gemini-2.5-flash`).
-3. **Metrics Tracker:** Logs cache hit rates, model distribution, and estimated cost savings against an all-large model baseline.
+A production-ready, framework-free LLM query router and Redis-backed semantic cache built with **Python**, **FastAPI**, **Redis**, and **Docker** to reduce inference latency and API costs.
 
-## Setup & Usage
-```bash
-git clone [https://github.com/nezirayaz/llm-router-cache.git](https://github.com/nezirayaz/llm-router-cache.git)
-cd llm-router-cache
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-```
+## Architecture & Key Features
+* **Two-Tier Query Routing:** Routes simple queries to a fast, low-cost model (`small` tier) and complex or lengthy queries to a higher-capability model (`large` tier).
+* **Persistent Semantic Cache (Redis + TTL):** Embeds incoming queries and checks cosine similarity (default threshold: `0.80`) against cached vectors stored in Redis with a 24-hour TTL.
+* **Real-Time Cost & Hit-Rate Metrics:** Exposes live cache hit rates, tier distribution, and estimated cost savings via `GET /metrics`.
+* **Containerized & CI-Tested:** Includes health-gated Docker Compose orchestration, an offline `pytest` suite, and automated GitHub Actions CI.
 
-## Run the API
-Install and start Redis with Homebrew, then confirm it responds with `PONG`:
-```bash
-brew install redis
-brew services start redis
-redis-cli ping
-```
+## API Endpoints
+* `POST /ask` — Accepts `{"query": "..."}` and returns the answer, source (`cache`, `small`, or `large`), and latency.
+* `GET /metrics` — Returns total requests, cache hit rate, model tier usage, and estimated cost savings.
+* `GET /docs` — Interactive Swagger UI.
 
-Set `GEMINI_API_KEY` in `.env`, then start the development server:
-```bash
-uvicorn api:app --app-dir src --reload
-```
+## Quickstart (Local)
 
-Open [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs) to try `POST /ask` and view `GET /metrics`.
+1. **Clone and set up environment:**
+   ```bash
+   git clone [https://github.com/nezirayaz/llm-router-cache.git](https://github.com/nezirayaz/llm-router-cache.git)
+   cd llm-router-cache
+   python3 -m venv .venv
+   source .venv/bin/activate
+   pip install -r requirements.txt
+   ```
+
+2. **Configure environment variables:**
+   ```bash
+   cp .env.example .env
+   # Add your GEMINI_API_KEY inside .env
+   ```
+
+3. **Start Redis (macOS via Homebrew):**
+   ```bash
+   brew install redis
+   brew services start redis
+   ```
+
+4. **Run the FastAPI server:**
+   ```bash
+   uvicorn api:app --app-dir src --reload
+   ```
+   Open `http://127.0.0.1:8000/docs` to test the API.
 
 ## Run with Docker Compose
 ```bash
 docker compose up --build
 ```
+The API will be available at `http://localhost:8000/docs`.
 
-The API will be available at [http://localhost:8000/docs](http://localhost:8000/docs).
+## Running Tests
+Tests run completely offline using mocks (no external API calls or live Redis required):
+```bash
+pytest -v
+```
