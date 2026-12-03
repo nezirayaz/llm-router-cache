@@ -1,0 +1,18 @@
+import cache as cache_module
+from cache import SemanticCache
+
+
+def test_semantic_cache_hit_and_miss(monkeypatch):
+    fake_vectors = {
+        "capital of france": [1.0, 0.0],
+        "france capital city": [0.95, 0.31],  # cosine similarity ~0.95 (>= 0.80)
+        "what is graphql": [0.0, 1.0],        # cosine similarity 0.0 (< 0.80)
+    }
+    monkeypatch.setattr(cache_module, "get_embedding", lambda q: fake_vectors[q])
+
+    cache = SemanticCache(threshold=0.80)
+    assert cache.get("capital of france") is None
+
+    cache.set("capital of france", "Paris")
+    assert cache.get("france capital city") == "Paris"
+    assert cache.get("what is graphql") is None
