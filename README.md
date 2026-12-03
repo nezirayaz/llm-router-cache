@@ -19,7 +19,7 @@ A production-ready, framework-free LLM query router and Redis-backed semantic ca
 
 1. **Clone and set up environment:**
    ```bash
-   git clone [https://github.com/nezirayaz/llm-router-cache.git](https://github.com/nezirayaz/llm-router-cache.git)
+   git clone https://github.com/nezirayaz/llm-router-cache.git
    cd llm-router-cache
    python3 -m venv .venv
    source .venv/bin/activate
