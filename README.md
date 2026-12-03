@@ -29,3 +29,10 @@ uvicorn api:app --app-dir src --reload
 ```
 
 Open [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs) to try `POST /ask` and view `GET /metrics`.
+
+## Run with Docker Compose
+```bash
+docker compose up --build
+```
+
+The API will be available at [http://localhost:8000/docs](http://localhost:8000/docs).
