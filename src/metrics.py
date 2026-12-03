@@ -27,6 +27,34 @@ class MetricsTracker:
         elif source == "large":
             self.large_calls += 1
 
+    def get_summary(self) -> dict:
+        if self.total_requests == 0:
+            return {
+                "total_requests": 0,
+                "cache_hits": 0,
+                "hit_rate_percent": 0.0,
+                "small_model_calls": 0,
+                "large_model_calls": 0,
+                "estimated_cost_savings_percent": 0.0,
+            }
+
+        hit_rate = (self.cache_hits / self.total_requests) * 100
+        baseline_cost = self.total_requests * self.COST_UNITS["large"]
+        actual_cost = (
+            self.large_calls * self.COST_UNITS["large"]
+            + self.small_calls * self.COST_UNITS["small"]
+        )
+        cost_savings = ((baseline_cost - actual_cost) / baseline_cost) * 100
+
+        return {
+            "total_requests": self.total_requests,
+            "cache_hits": self.cache_hits,
+            "hit_rate_percent": round(hit_rate, 1),
+            "small_model_calls": self.small_calls,
+            "large_model_calls": self.large_calls,
+            "estimated_cost_savings_percent": round(cost_savings, 1),
+        }
+
     def print_summary(self) -> None:
         if self.total_requests == 0:
             print("No requests recorded.")
