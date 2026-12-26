@@ -1,4 +1,5 @@
 import json
+import logging
 import uuid
 from typing import Optional
 
@@ -6,6 +7,8 @@ import numpy as np
 import redis
 
 from llm_client import get_embedding
+
+logger = logging.getLogger(__name__)
 
 
 class ExactCache:
@@ -85,11 +88,19 @@ class RedisSemanticCache:
         host: str = "localhost",
         port: int = 6379,
         ttl_seconds: int = 86400,
+        socket_connect_timeout: float = 2.0,
+        socket_timeout: float = 2.0,
     ):
         self.threshold = threshold
         self.ttl_seconds = ttl_seconds
         self.prefix = "semcache:"
-        self.client = redis.Redis(host=host, port=port, decode_responses=True)
+        self.client = redis.Redis(
+            host=host,
+            port=port,
+            decode_responses=True,
+            socket_connect_timeout=socket_connect_timeout,
+            socket_timeout=socket_timeout,
+        )
 
     def _cosine_similarity(self, vec_a: np.ndarray, vec_b: np.ndarray) -> float:
         dot_product = np.dot(vec_a, vec_b)
@@ -100,16 +111,40 @@ class RedisSemanticCache:
         return float(dot_product / (norm_a * norm_b))
 
     def get(self, query: str) -> Optional[str]:
-        keys = list(self.client.scan_iter(match=f"{self.prefix}*"))
+        try:
+            keys = list(self.client.scan_iter(match=f"{self.prefix}*"))
+        except (redis.RedisError, OSError) as exc:
+            logger.warning(
+                "Redis unavailable during cache lookup; falling back to LLM: %s",
+                exc,
+            )
+            return None
+
         if not keys:
             return None
 
-        query_vec = np.array(get_embedding(query))
+        try:
+            query_vec = np.array(get_embedding(query))
+        except TimeoutError as exc:
+            logger.warning(
+                "Embedding timed out during cache lookup; falling back to LLM: %s",
+                exc,
+            )
+            return None
+
         best_score = -1.0
         best_response = None
 
         for key in keys:
-            raw = self.client.get(key)
+            try:
+                raw = self.client.get(key)
+            except (redis.RedisError, OSError) as exc:
+                logger.warning(
+                    "Redis connection lost while reading cache; falling back to LLM: %s",
+                    exc,
+                )
+                return None
+
             if not raw:
                 continue
             entry = json.loads(raw)
@@ -127,11 +162,17 @@ class RedisSemanticCache:
         return None
 
     def set(self, query: str, response: str) -> None:
-        query_vec = get_embedding(query)
-        payload = json.dumps({
-            "query": query,
-            "embedding": query_vec,
-            "response": response,
-        })
-        key = f"{self.prefix}{uuid.uuid4().hex}"
-        self.client.set(key, payload, ex=self.ttl_seconds)
+        try:
+            query_vec = get_embedding(query)
+            payload = json.dumps({
+                "query": query,
+                "embedding": query_vec,
+                "response": response,
+            })
+            key = f"{self.prefix}{uuid.uuid4().hex}"
+            self.client.set(key, payload, ex=self.ttl_seconds)
+        except (redis.RedisError, OSError, TimeoutError) as exc:
+            logger.warning(
+                "Cache write skipped due to Redis/embedding error: %s",
+                exc,
+            )

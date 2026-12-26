@@ -1,13 +1,17 @@
+import logging
 import os
 import time
 
-from fastapi import FastAPI
+import redis
+from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
 from cache import RedisSemanticCache
-from llm_client import generate_response
+from llm_client import LLMTimeoutError, generate_response
 from metrics import MetricsTracker
 from router import route_query
+
+logger = logging.getLogger(__name__)
 
 app = FastAPI(
     title="LLM Router & Semantic Cache API",
@@ -38,7 +42,12 @@ class QueryResponse(BaseModel):
 def ask_llm(request: QueryRequest) -> QueryResponse:
     start_time = time.time()
 
-    cached_answer = cache.get(request.query)
+    try:
+        cached_answer = cache.get(request.query)
+    except (redis.RedisError, OSError) as exc:
+        logger.warning("Cache lookup failed; falling back to LLM: %s", exc)
+        cached_answer = None
+
     if cached_answer is not None:
         metrics.record("cache")
         return QueryResponse(
@@ -48,10 +57,22 @@ def ask_llm(request: QueryRequest) -> QueryResponse:
         )
 
     tier = route_query(request.query)
+
+    try:
+        answer = generate_response(request.query, tier)
+    except (LLMTimeoutError, TimeoutError) as exc:
+        logger.error("LLM generation timed out for tier '%s': %s", tier, exc)
+        raise HTTPException(
+            status_code=504,
+            detail="LLM request timed out. Please try again.",
+        ) from exc
+
     metrics.record(tier)
 
-    answer = generate_response(request.query, tier)
-    cache.set(request.query, answer)
+    try:
+        cache.set(request.query, answer)
+    except (redis.RedisError, OSError, TimeoutError) as exc:
+        logger.warning("Cache write failed; returning response without caching: %s", exc)
 
     return QueryResponse(
         answer=answer,
